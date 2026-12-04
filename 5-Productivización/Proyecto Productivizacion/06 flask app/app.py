@@ -1,25 +1,63 @@
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, request, jsonify
 import pandas as pd
 import joblib
+import os
+import traceback
 
 # =====================================================
-# APP
+# CONFIGURACIÓN
 # =====================================================
 
 app = Flask(__name__)
 
 # =====================================================
-# CARGA DE MODELO Y SCALER
+# RUTAS DE MODELO Y SCALER
 # =====================================================
 
-modelo = joblib.load("model/modelo_final.pkl")
-scaler = joblib.load("model/scaler_final.pkl")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+MODEL_PATH = os.path.join(
+    BASE_DIR,
+    "model",
+    "modelo_final.pkl"
+)
+
+SCALER_PATH = os.path.join(
+    BASE_DIR,
+    "model",
+    "scaler_final.pkl"
+)
 
 # =====================================================
-# COLUMNAS DEL MODELO
+# CARGA DE MODELO
 # =====================================================
 
-MODEL_COLUMNS = [
+try:
+    model = joblib.load(MODEL_PATH)
+    scaler = joblib.load(SCALER_PATH)
+
+    MODEL_LOADED = True
+
+    print("=" * 60)
+    print("MODELO CARGADO CORRECTAMENTE")
+    print(f"Modelo: {MODEL_PATH}")
+    print(f"Scaler: {SCALER_PATH}")
+    print("=" * 60)
+
+except Exception as e:
+
+    MODEL_LOADED = False
+
+    print("=" * 60)
+    print("ERROR AL CARGAR MODELO")
+    print(str(e))
+    print("=" * 60)
+
+# =====================================================
+# FEATURES DEL MODELO
+# =====================================================
+
+FEATURES = [
     'Age',
     'T Stage',
     'N Stage',
@@ -40,140 +78,64 @@ MODEL_COLUMNS = [
 ]
 
 # =====================================================
-# VALIDACIONES
-# =====================================================
-
-def validate_data(data):
-
-    errors = []
-
-    try:
-
-        if not 30 <= int(data["Age"]) <= 69:
-            errors.append("Age must be between 30 and 69")
-
-        if not 1 <= float(data["Tumor Size"]) <= 140:
-            errors.append(
-                "Tumor Size must be between 1 and 140"
-            )
-
-        if not 1 <= int(data["Grade"]) <= 4:
-            errors.append(
-                "Grade must be between 1 and 4"
-            )
-
-        if not 1 <= int(data["T Stage"]) <= 4:
-            errors.append(
-                "T Stage must be between 1 and 4"
-            )
-
-        if not 1 <= int(data["N Stage"]) <= 3:
-            errors.append(
-                "N Stage must be between 1 and 3"
-            )
-
-        if not 1 <= float(
-            data["Regional Node Positive"]
-        ) <= 46:
-            errors.append(
-                "Regional Node Positive must be between 1 and 46"
-            )
-
-    except Exception:
-
-        errors.append(
-            "Invalid input format"
-        )
-
-    return errors
-
-# =====================================================
 # HOME
 # =====================================================
 
-@app.route("/")
+@app.route("/", methods=["GET"])
 def home():
-    return render_template("index.html")
+
+    return jsonify({
+        "project": "Breast Cancer Survival Prediction API",
+        "version": "1.0",
+        "status": "running"
+    })
 
 # =====================================================
 # HEALTH CHECK
 # =====================================================
 
-@app.route("/health")
+@app.route("/health", methods=["GET"])
 def health():
 
     return jsonify({
         "status": "ok",
-        "model": "Logistic Regression"
+        "model_loaded": MODEL_LOADED
     })
 
 # =====================================================
-# API JSON
+# ENDPOINT CON PATH PARAMS
 # =====================================================
 
-@app.route("/api/predict", methods=["POST"])
-def api_predict():
+@app.route("/patient/<int:patient_id>", methods=["GET"])
+def patient(patient_id):
 
-    try:
-
-        payload = request.get_json()
-
-        errors = validate_data(payload)
-
-        if errors:
-
-            return jsonify({
-                "success": False,
-                "errors": errors
-            }), 400
-
-        df = pd.DataFrame([payload])
-
-        df = df[MODEL_COLUMNS]
-
-        df_scaled = scaler.transform(df)
-
-        prediction = int(
-            modelo.predict(df_scaled)[0]
-        )
-
-        probability = float(
-            modelo.predict_proba(df_scaled)[0][1]
-        )
-
-        risk = "Low"
-
-        if probability < 0.70:
-            risk = "Medium"
-
-        if probability < 0.40:
-            risk = "High"
-
-        return jsonify({
-
-            "success": True,
-
-            "prediction":
-                "Alive" if prediction == 1
-                else "Dead",
-
-            "survival_probability":
-                round(probability, 4),
-
-            "risk_level":
-                risk
-
-        })
-
-    except Exception as e:
-
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
+    return jsonify({
+        "patient_id": patient_id,
+        "message": f"Consulta del paciente {patient_id}"
+    })
 
 # =====================================================
-# WEB APP
+# ENDPOINT CON QUERY PARAMS
+# =====================================================
+
+@app.route("/survival-info", methods=["GET"])
+def survival_info():
+
+    age = request.args.get("age")
+
+    if age is None:
+
+        return jsonify({
+            "error": "Debe proporcionar el parámetro age"
+        }), 400
+
+    return jsonify({
+        "age": int(age),
+        "message": "Consulta recibida correctamente"
+    })
+
+# =====================================================
+# PREDICCIÓN
 # =====================================================
 
 @app.route("/predict", methods=["POST"])
@@ -181,127 +143,93 @@ def predict():
 
     try:
 
-        race = request.form["race"]
+        if not MODEL_LOADED:
 
-        race_other = 1 if race == "Other" else 0
-        race_white = 1 if race == "White" else 0
+            return jsonify({
+                "error": "Modelo no cargado"
+            }), 500
 
-        datos = pd.DataFrame([{
+        if not request.is_json:
 
-            "Age":
-                int(request.form["age"]),
+            return jsonify({
+                "error": "La petición debe enviarse en formato JSON"
+            }), 400
 
-            "T Stage":
-                int(request.form["t_stage"]),
+        data = request.get_json()
 
-            "N Stage":
-                int(request.form["n_stage"]),
+        missing_features = [
+            feature
+            for feature in FEATURES
+            if feature not in data
+        ]
 
-            "6th Stage":
-                int(request.form["sixth_stage"]),
+        if missing_features:
 
-            "Grade":
-                int(request.form["grade"]),
+            return jsonify({
+                "error": "Faltan variables obligatorias",
+                "missing_features": missing_features
+            }), 400
 
-            "A Stage":
-                int(request.form["a_stage"]),
-
-            "Tumor Size":
-                float(request.form["tumor_size"]),
-
-            "Estrogen Status":
-                int(request.form["estrogen_status"]),
-
-            "Progesterone Status":
-                int(request.form["progesterone_status"]),
-
-            "Regional Node Examined":
-                float(
-                    request.form[
-                        "regional_node_examined"
-                    ]
-                ),
-
-            "Regional Node Positive":
-                float(
-                    request.form[
-                        "regional_node_positive"
-                    ]
-                ),
-
-            "Race_Other":
-                race_other,
-
-            "Race_White":
-                race_white,
-
-            # Ocultas al usuario
-
-            "Marital Status_Married": 0,
-            "Marital Status_Separated": 0,
-            "Marital Status_Single": 0,
-            "Marital Status_Widowed": 0
-
-        }])
-
-        datos = datos[MODEL_COLUMNS]
-
-        errors = validate_data(
-            datos.iloc[0].to_dict()
+        input_df = pd.DataFrame(
+            [[data[feature] for feature in FEATURES]],
+            columns=FEATURES
         )
 
-        if errors:
+        input_scaled = scaler.transform(input_df)
 
-            return render_template(
-                "index.html",
-                error=" | ".join(errors)
-            )
+        prediction = model.predict(input_scaled)[0]
 
-        datos_scaled = scaler.transform(
-            datos
+        probabilities = model.predict_proba(input_scaled)[0]
+
+        confidence = round(
+            max(probabilities) * 100,
+            2
         )
 
-        prediction = int(
-            modelo.predict(
-                datos_scaled
-            )[0]
+        probability_class_0 = round(
+            probabilities[0] * 100,
+            2
         )
 
-        probability = float(
-            modelo.predict_proba(
-                datos_scaled
-            )[0][1]
+        probability_class_1 = round(
+            probabilities[1] * 100,
+            2
         )
 
-        if probability >= 0.70:
+        result = "Supervivencia" if prediction == 1 else "No Supervivencia"
 
-            risk = "Low"
-
-        elif probability >= 0.40:
-
-            risk = "Medium"
-
-        else:
-
-            risk = "High"
-
-        return render_template(
-            "index.html",
-            prediction=(
-                "Alive"
-                if prediction == 1
-                else "Dead"
-            ),
-            probability=f"{probability:.1%}",
-            risk=risk
-        )
+        return jsonify({
+            "prediction_class": int(prediction),
+            "prediction": result,
+            "confidence_percent": confidence,
+            "probability_class_0": probability_class_0,
+            "probability_class_1": probability_class_1
+        })
 
     except Exception as e:
 
-        return render_template(
-            "index.html",
-            error=str(e)
-        )
+        return jsonify({
+            "error": str(e),
+            "trace": traceback.format_exc()
+        }), 500
+
+# =====================================================
+# MANEJO DE ERRORES
+# =====================================================
+
+@app.errorhandler(404)
+def not_found(error):
+
+    return jsonify({
+        "error": "Endpoint no encontrado"
+    }), 404
+
+@app.errorhandler(405)
+def method_not_allowed(error):
+
+    return jsonify({
+        "error": "Método HTTP no permitido"
+    }), 405
 
 # =====================================================
 # MAIN
@@ -309,8 +237,10 @@ def predict():
 
 if __name__ == "__main__":
 
+    port = int(os.environ.get("PORT", 5000))
+
     app.run(
         host="0.0.0.0",
-        port=5000,
+        port=port,
         debug=True
     )
