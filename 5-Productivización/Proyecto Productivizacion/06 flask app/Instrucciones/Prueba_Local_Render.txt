@@ -1,3 +1,5 @@
+6. Prueba Local
+
 cd "C:\Users\bgran\REPO_PRUEBA\0926_DS_Profe\0926_DS_Beatriz\5-Productivización\Proyecto Productivizacion\06 flask app"
 
 pip install -r requirements.txt
@@ -13,7 +15,7 @@ Debe devolver:
   "model_loaded":true
 }
 
-Inicializar Git
+7. Inicializar Git
 
 Desde la carpeta raíz:
 
@@ -27,12 +29,146 @@ Primer commit:
 
 git commit -m "Initial Flask API"
 
-Crear repositorio GitHub
+8. Crear repositorio GitHub
 
 Ejemplo:
 breast-cancer-survival-api
 
-Conectar GitHub
+9. Conectar GitHub
 
 git remote add origin https://github.com/TU_USUARIO/breast-cancer-survival-api.git
 
+10. Crear cuenta Render
+
+Accede a:
+
+Render Dashboard
+
+Inicia sesión con GitHub.
+
+11. Crear Web Service
+
+Selecciona:
+
+New +
+
+Web Service
+
+Connect Repository
+
+Selecciona:
+
+breast-cancer-survival-api
+
+12. Configuración Render
+
+Nombre:
+
+breast-cancer-survival-api
+
+Runtime:
+
+Python 3
+
+Build Command:
+
+pip install -r requirements.txt
+
+Start Command:
+
+gunicorn app:app
+
+Plan:
+
+Free
+
+13. Deploy
+
+Pulsa:
+
+Create Web Service
+
+Render comenzará:
+
+Cloning repository
+Installing dependencies
+Starting service
+
+14. URL pública
+
+Obtendrás algo parecido a:
+
+https://breast-cancer-survival-api.onrender.com
+
+15. Verificar despliegue
+
+Abre:
+
+https://breast-cancer-survival-api.onrender.com/health
+
+Respuesta esperada:
+
+{
+  "status":"ok",
+  "model_loaded":true
+}
+
+16. Probar endpoint predict
+
+En Postman:
+
+POST
+
+https://breast-cancer-survival-api.onrender.com/predict
+
+Headers:
+
+Content-Type: application/json
+
+Body:
+
+{
+  "Age": 55,
+  "T Stage": 2,
+  "N Stage": 1,
+  "6th Stage": 2,
+  "Grade": 3,
+  "A Stage": 1,
+  "Tumor Size": 30,
+  "Estrogen Status": 1,
+  "Progesterone Status": 1,
+  "Regional Node Examined": 15,
+  "Regional Node Positive": 3,
+  "Race_Other": 0,
+  "Race_White": 1,
+  "Marital Status_Married": 1,
+  "Marital Status_Separated": 0,
+  "Marital Status_Single": 0,
+  "Marital Status_Widowed": 0
+}
+
+17. Posibles errores que debes evitar
+
+Error 1
+ModuleNotFoundError
+
+Solución:
+pip freeze > requirements.txt
+
+Error 2
+No such file: modelo_final.pkl
+
+Comprueba:
+model/
+ ├── modelo_final.pkl
+ └── scaler_final.pkl
+y que estén presentes en GitHub.
+
+Error 3
+Application failed to start
+
+Comprueba:
+Procfile
+
+contiene exactamente:
+web: gunicorn app:app
